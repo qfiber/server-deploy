@@ -311,6 +311,17 @@ fi
 # -----------------------------------------------------------------------------
 # 1. System update + base packages
 # -----------------------------------------------------------------------------
+# skip_if_unavailable=True so a single mirror serving stale repodata (404 on
+# a pruned filelists/updateinfo file) doesn't fail dnf-makecache and email
+# the admin. dnf install/upgrade still loudly errors if a needed pkg is missing.
+if ! grep -q '^skip_if_unavailable=True' /etc/dnf/dnf.conf; then
+    if grep -q '^skip_if_unavailable=' /etc/dnf/dnf.conf; then
+        sed -i 's/^skip_if_unavailable=.*/skip_if_unavailable=True/' /etc/dnf/dnf.conf
+    else
+        echo 'skip_if_unavailable=True' >> /etc/dnf/dnf.conf
+    fi
+fi
+
 info "Updating system..."
 dnf -y upgrade --refresh
 
