@@ -35,27 +35,34 @@ CRS_VERSION="${CRS_VERSION:-v4.7.0}"
 # -----------------------------------------------------------------------------
 info "Fetching Caddy with coraza-caddy + ratelimit modules..."
 DL_URL="https://caddyserver.com/api/download?os=linux&arch=amd64&p=github.com%2Fcorazawaf%2Fcoraza-caddy%2Fv2&p=github.com%2Fmholt%2Fcaddy-ratelimit&p=github.com%2Fporech%2Fcaddy-maxmind-geolocation"
-TMP_BIN="$(mktemp)"
-HTTP_CODE="$(curl -sS -L --retry 3 -w '%{http_code}' -o "${TMP_BIN}" "${DL_URL}" 2>&1)" \
+# Stage the binary next to its final path rather than under /tmp — hardened
+# servers often mount /tmp with `noexec`, which would block the version check.
+STAGE_BIN="${CADDY_BIN}.new"
+trap 'rm -f "${STAGE_BIN}"' EXIT
+HTTP_CODE="$(curl -sS -L --retry 3 -w '%{http_code}' -o "${STAGE_BIN}" "${DL_URL}" 2>&1)" \
     || die "curl failed downloading Caddy: ${HTTP_CODE}"
 if [[ "${HTTP_CODE}" != "200" ]]; then
     warn "Caddy build API returned HTTP ${HTTP_CODE}. First 500 bytes:"
-    head -c 500 "${TMP_BIN}" >&2; echo >&2
+    head -c 500 "${STAGE_BIN}" >&2; echo >&2
     die "Caddy build API rejected the module combination (HTTP ${HTTP_CODE})."
 fi
-chmod +x "${TMP_BIN}"
-if ! "${TMP_BIN}" version >/dev/null 2>&1; then
+chmod 0755 "${STAGE_BIN}"
+chown root:root "${STAGE_BIN}"
+# /usr/local/bin is bin_t on RHEL-likes, so the staged file should already
+# inherit an executable context; restore explicitly just in case.
+if command -v restorecon >/dev/null 2>&1; then
+    restorecon "${STAGE_BIN}" >/dev/null 2>&1 || true
+fi
+if ! "${STAGE_BIN}" version >/dev/null 2>&1; then
     warn "Downloaded file is not a valid executable."
-    warn "File size: $(stat -c%s "${TMP_BIN}") bytes"
-    warn "File type: $(file -b "${TMP_BIN}" 2>/dev/null || echo 'file(1) unavailable')"
+    warn "File size: $(stat -c%s "${STAGE_BIN}") bytes"
+    warn "File type: $(file -b "${STAGE_BIN}" 2>/dev/null || echo 'file(1) unavailable')"
     warn "First 500 bytes:"
-    head -c 500 "${TMP_BIN}" >&2; echo >&2
+    head -c 500 "${STAGE_BIN}" >&2; echo >&2
     die "Downloaded Caddy is not executable."
 fi
-install -m 0755 -o root -g root "${TMP_BIN}" "${CADDY_BIN}"
-rm -f "${TMP_BIN}"
-# mktemp lands the binary under tmp_t — without restoring context, systemd
-# refuses to exec it ("Permission denied", status=203/EXEC).
+mv -f "${STAGE_BIN}" "${CADDY_BIN}"
+trap - EXIT
 if command -v restorecon >/dev/null 2>&1; then
     restorecon -v "${CADDY_BIN}" >/dev/null 2>&1 || true
 fi
