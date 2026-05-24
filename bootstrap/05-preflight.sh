@@ -22,7 +22,16 @@ source "${REPO_DIR}/lib/common.sh"
 require_root
 
 # -----------------------------------------------------------------------------
-# 0. umask
+# 0. Architecture
+#    The Caddy build API URL in 10-caddy.sh hard-codes arch=amd64. Bail early
+#    on aarch64/etc. so we don't waste 9 stages discovering a non-runnable ELF.
+# -----------------------------------------------------------------------------
+arch="$(uname -m)"
+[[ "${arch}" == "x86_64" ]] || \
+    die "serverdeploy requires x86_64 (this host is ${arch}). Spin up an amd64 instance."
+
+# -----------------------------------------------------------------------------
+# 1. umask
 # -----------------------------------------------------------------------------
 cur_umask=$(umask)
 if [[ "${cur_umask}" != "0077" ]]; then
@@ -31,7 +40,7 @@ if [[ "${cur_umask}" != "0077" ]]; then
 fi
 
 # -----------------------------------------------------------------------------
-# 1. Re-run secret-file audit
+# 2. Re-run secret-file audit
 # -----------------------------------------------------------------------------
 if [[ -d /etc/serverdeploy ]]; then
     bad=()
@@ -53,7 +62,7 @@ if [[ -d /etc/serverdeploy ]]; then
 fi
 
 # -----------------------------------------------------------------------------
-# 2. Public IP detection
+# 3. Public IP detection
 # -----------------------------------------------------------------------------
 info "Detecting public IP..."
 detected="$(detect_public_ip || true)"
@@ -79,7 +88,7 @@ if [[ -n "${PUBLIC_IP}" ]]; then
 fi
 
 # -----------------------------------------------------------------------------
-# 3. DNS validation
+# 4. DNS validation
 # -----------------------------------------------------------------------------
 SKIP_DNS="${SKIP_DNS_CHECK:-0}"
 [[ "${1:-}" == "--skip-dns" ]] && SKIP_DNS=1
@@ -128,7 +137,7 @@ else
 fi
 
 # -----------------------------------------------------------------------------
-# 4. Database bind audit (re-runs only — DBs not installed on first pass)
+# 5. Database bind audit (re-runs only — DBs not installed on first pass)
 # -----------------------------------------------------------------------------
 audit_bind() {
     local svc="$1" port="$2"
