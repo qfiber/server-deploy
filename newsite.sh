@@ -464,6 +464,16 @@ success "Caddy config → ${CADDY_FILE}"
 # =============================================================================
 # Reload Caddy (validate first)
 # =============================================================================
+# Pre-create per-site log files owned by caddy. `caddy validate` runs as root
+# and would otherwise create them as root:root 0600, which the caddy daemon
+# (User=caddy) cannot open on the subsequent reload.
+declare -a SITE_LOGS=("${CADDY_LOG_DIR}/${DOMAIN}.log")
+[[ -n "${CADDY_API_FILE}" ]] && SITE_LOGS+=("${CADDY_LOG_DIR}/api.${DOMAIN}.log")
+for logf in "${SITE_LOGS[@]}"; do
+    [[ -f "${logf}" ]] || install -m 0640 -o caddy -g caddy /dev/null "${logf}"
+    chown caddy:caddy "${logf}"
+done
+
 if /usr/local/bin/caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1; then
     systemctl reload caddy && success "Caddy reloaded." || warn "Caddy reload failed."
 else
