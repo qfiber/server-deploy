@@ -44,13 +44,15 @@ if [[ "${INSTALL_MARIADB}" == "yes" ]]; then
         info "MariaDB already installed."
     else
         info "Installing MariaDB ${MARIADB_VERSION}..."
-        curl -fsSL https://downloads.mariadb.com/MariaDB/mariadb_repo_setup -o /tmp/mariadb_repo_setup
-        chmod +x /tmp/mariadb_repo_setup
-        if ! /tmp/mariadb_repo_setup --mariadb-server-version="mariadb-${MARIADB_VERSION}" 2>/dev/null; then
+        # Stage under /var/tmp — /tmp is often mounted noexec on hardened hosts.
+        REPO_SETUP=/var/tmp/mariadb_repo_setup
+        curl -fsSL https://downloads.mariadb.com/MariaDB/mariadb_repo_setup -o "${REPO_SETUP}"
+        chmod +x "${REPO_SETUP}"
+        if ! "${REPO_SETUP}" --mariadb-server-version="mariadb-${MARIADB_VERSION}" 2>/dev/null; then
             warn "MariaDB version ${MARIADB_VERSION} unavailable; falling back to repo default."
-            /tmp/mariadb_repo_setup
+            "${REPO_SETUP}"
         fi
-        rm -f /tmp/mariadb_repo_setup
+        rm -f "${REPO_SETUP}"
         dnf -y install MariaDB-server MariaDB-client
     fi
 
